@@ -10,6 +10,17 @@ type GroupRow = RowDataPacket & {
 	member_count: number;
 };
 
+function parsePaymentMeans(value: unknown): string[] {
+	if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string');
+	if (typeof value !== 'string') return [];
+	try {
+		const parsed: unknown = JSON.parse(value);
+		return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+	} catch {
+		return [];
+	}
+}
+
 export async function GET(request: NextRequest) {
 	try {
 		const user = await getAuthenticatedUser(request);
@@ -31,7 +42,7 @@ export async function GET(request: NextRequest) {
 				id: user.id,
 				displayName: user.display_name,
 				phone: user.phone,
-				paymentMeans: user.payment_means,
+				paymentMeans: parsePaymentMeans(user.payment_means),
 			},
 			groups: groups.map((group) => ({
 				id: group.id,
@@ -40,6 +51,38 @@ export async function GET(request: NextRequest) {
 				memberCount: Number(group.member_count),
 			})),
 		});
+	} catch {
+		return NextResponse.json({ error: 'SERVER_ERROR' }, { status: 500 });
+	}
+}
+
+export async function PATCH(request: NextRequest) {
+	try {
+		const user = await getAuthenticatedUser(request);
+		if (!user) return authenticationRequired();
+
+		let body: unknown;
+		try {
+			body = await request.json();
+		} catch {
+			return NextResponse.json({ error: 'INVALID_JSON' }, { status: 400 });
+		}
+		if (!body || typeof body !== 'object' || Array.isArray(body)) {
+			return NextResponse.json({ error: 'INVALID_INPUT' }, { status: 400 });
+		}
+
+		const input = body as Record<string, unknown>;
+		const displayName = typeof input.displayName === 'string' ? input.displayName.trim() : '';
+		const phone = typeof input.phone === 'string' ? input.phone.trim() : '';
+		if (displayName.length < 1 || displayName.length > 40) {
+			return NextResponse.json({ error: 'INVALID_DISPLAY_NAME' }, { status: 400 });
+		}
+		if (!/^[0-9+() .-]{6,20}$/.test(phone)) {
+			return NextResponse.json({ error: 'INVALID_PHONE' }, { status: 400 });
+		}
+
+		await pool.execute('UPDATE users SET display_name = ?, phone = ? WHERE id = ?', [displayName, phone, user.id]);
+		return NextResponse.json({ user: { id: user.id, displayName, phone } });
 	} catch {
 		return NextResponse.json({ error: 'SERVER_ERROR' }, { status: 500 });
 	}

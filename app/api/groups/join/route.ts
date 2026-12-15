@@ -61,11 +61,20 @@ export async function POST(request: NextRequest) {
 				[group.id, user.id],
 			);
 		}
+		const [memberCounts] = await connection.execute<RowDataPacket[]>(
+			'SELECT COUNT(*) AS member_count FROM group_members WHERE group_id = ?',
+			[group.id],
+		);
 
 		await connection.commit();
 		transactionStarted = false;
 		return NextResponse.json({
-			group: { id: group.id, name: group.name, inviteCode: group.invite_code },
+			group: {
+				id: group.id,
+				name: group.name,
+				inviteCode: group.invite_code,
+				memberCount: Number((memberCounts[0] as { member_count: number }).member_count),
+			},
 			alreadyMember,
 		});
 	} catch {
