@@ -8,6 +8,7 @@ export type SettlementTransfer = {
 	from: { id: string; displayName: string };
 	to: { id: string; displayName: string };
 	amountCents: number;
+	exactAmountCents: number;
 	mean: string;
 };
 
@@ -91,9 +92,9 @@ export function calculateSettlementPlan(
 			if (!pair) pair = { debtor: activeDebtors[0], creditor: activeCreditors[0], sharedMean: null };
 			const rawAmount = Math.min(pair.debtor.remaining, pair.creditor.remaining);
 			const mean = pair.sharedMean
-				?? pair.debtor.member.paymentMeans[0]
-				?? pair.creditor.member.paymentMeans[0]
-				?? 'Espèces';
+				?? (pair.debtor.member.paymentMeans.includes('Espèces') && pair.creditor.member.paymentMeans.includes('Espèces')
+					? 'Espèces'
+					: 'aucun moyen commun');
 		const amountCents = roundCash && mean === 'Espèces'
 			? Math.max(500, Math.round(rawAmount / 500) * 500)
 			: rawAmount;
@@ -102,6 +103,7 @@ export function calculateSettlementPlan(
 				from: { id: pair.debtor.member.id, displayName: pair.debtor.member.displayName },
 				to: { id: pair.creditor.member.id, displayName: pair.creditor.member.displayName },
 				amountCents,
+				exactAmountCents: rawAmount,
 				mean,
 			});
 			pair.debtor.remaining -= rawAmount;

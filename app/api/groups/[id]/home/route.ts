@@ -241,6 +241,11 @@ export async function GET(request: NextRequest, context: RouteParams) {
 				...transfer,
 				amount: amountCents,
 				pay: transfer.from.id === user.id,
+				paymentPending: paymentRows.some((payment) =>
+					payment.status === 'pending'
+					&& payment.from_id === transfer.from.id
+					&& payment.to_id === transfer.to.id,
+				),
 			}));
 
 		const recentExpenses = Array.from(expensesById.values()).map((expense) => ({

@@ -60,6 +60,15 @@ export async function POST(request: NextRequest) {
 			transactionStarted = false;
 			return NextResponse.json({ error: 'GROUP_MEMBERS_REQUIRED' }, { status: 403 });
 		}
+		const [existing] = await connection.execute<RowDataPacket[]>(
+			`SELECT id FROM payments WHERE group_id = ? AND from_id = ? AND to_id = ? AND status = 'pending' LIMIT 1 FOR UPDATE`,
+			[groupId, user.id, to],
+		);
+		if (existing.length > 0) {
+			await connection.rollback();
+			transactionStarted = false;
+			return NextResponse.json({ error: 'PAYMENT_ALREADY_PENDING' }, { status: 409 });
+		}
 
 		const paymentId = randomUUID();
 		await connection.execute(

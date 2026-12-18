@@ -75,3 +75,27 @@ export async function GET(request: NextRequest, context: RouteParams) {
 		return NextResponse.json({ error: 'SERVER_ERROR' }, { status: 500 });
 	}
 }
+
+export async function PATCH(request: NextRequest, context: RouteParams) {
+	try {
+		const user = await getAuthenticatedUser(request);
+		if (!user) return authenticationRequired();
+		const { id: groupId } = await context.params;
+		let body: unknown;
+		try { body = await request.json(); } catch { return NextResponse.json({ error: 'INVALID_JSON' }, { status: 400 }); }
+		if (!body || typeof body !== 'object' || Array.isArray(body) || typeof (body as Record<string, unknown>).roundCash !== 'boolean') {
+			return NextResponse.json({ error: 'INVALID_ROUND_CASH' }, { status: 400 });
+		}
+		const [result] = await pool.execute(
+			`UPDATE \`groups\` g JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = ?
+			 SET g.round_cash = ? WHERE g.id = ?`, [user.id, (body as { roundCash: boolean }).roundCash, groupId],
+		);
+		if ((result as { affectedRows: number }).affectedRows === 0) {
+			const [membership] = await pool.execute<RowDataPacket[]>('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ? LIMIT 1', [groupId, user.id]);
+			if (!membership.length) return NextResponse.json({ error: 'GROUP_NOT_FOUND' }, { status: 404 });
+		}
+		return NextResponse.json({ success: true, roundCash: (body as { roundCash: boolean }).roundCash });
+	} catch {
+		return NextResponse.json({ error: 'SERVER_ERROR' }, { status: 500 });
+	}
+}
